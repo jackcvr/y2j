@@ -1,0 +1,15 @@
+services:
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    volumes:
+      - .:/app
+      - ./target:/app/target
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: app

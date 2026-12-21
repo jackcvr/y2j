@@ -1,0 +1,14 @@
+# Build artifacts
+/target
+**/*.rs.bk
+*.pdb
+
+# Uncomment for pure library crates (keep Cargo.lock committed for binaries/applications)
+# Cargo.lock
+
+# Editor and OS files
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
