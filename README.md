@@ -64,3 +64,7 @@ pre-commit run --all-files
 # Run doc tests
 docker compose run --rm -T test cargo test --doc
 ```
+
+## License
+
+Licensed under the MIT License. See [LICENSE](./LICENSE) for details.
