@@ -1,20 +1,34 @@
-//! Binary entrypoint for `rust-project-template`.
+//! Binary entrypoint for `y2j`.
 
 use std::env;
+use std::io;
 use std::process::ExitCode;
 
-use rust_project_template::greet;
+use y2j::cli::{CliAction, USAGE, parse_args, run};
 
 fn main() -> ExitCode {
-    let name = env::args().nth(1).unwrap_or_else(|| String::from("world"));
-
-    match greet(&name) {
-        Ok(message) => {
-            println!("{message}");
+    match parse_args(env::args_os().skip(1)) {
+        Ok(CliAction::Help) => {
+            print!("{USAGE}");
             ExitCode::SUCCESS
         }
+        Ok(CliAction::Version) => {
+            println!("y2j {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        Ok(CliAction::Run(config)) => {
+            let stdin = io::stdin().lock();
+            let stdout = io::stdout().lock();
+            if let Err(err) = run(&config, stdin, stdout) {
+                eprintln!("y2j: {err}");
+                ExitCode::FAILURE
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
         Err(err) => {
-            eprintln!("error: {err}");
+            eprintln!("y2j: {err}\n");
+            eprint!("{USAGE}");
             ExitCode::FAILURE
         }
     }

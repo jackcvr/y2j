@@ -1,53 +1,161 @@
-//! Core library for `rust-project-template`.
-//!
-//! Keep domain logic in library modules so it can be reused and tested independently
-//! from the binary entrypoint in `src/main.rs`.
+//! YAML to JSON (and JSON to YAML) converter library (`y2j`).
 
+pub mod cli;
 pub mod error;
+
+use std::io;
+
+use serde::{Deserialize as _, Serialize as _};
+use serde_json::ser::PrettyFormatter;
 
 pub use error::{Error, Result};
 
-/// Formats a greeting for the given name.
+/// Converts a YAML string into a JSON string.
 ///
-/// Leading and trailing whitespace is trimmed from `name`.
+/// - Empty or comment-only YAML produces `"null"`.
+/// - Single-document YAML produces the corresponding JSON value.
+/// - Multi-document YAML streams (`---`) produce a JSON array of documents.
+/// - YAML merge keys (`<<`) are expanded and mapping key order is preserved.
+/// - Pass `Some(n)` for `indent` to pretty-print using `n` spaces per indentation level,
+///   or `None` for compact single-line JSON.
 ///
 /// # Errors
 ///
-/// Returns [`Error::EmptyInput`] if `name` is empty or contains only whitespace.
+/// Returns [`Error::Yaml`] if parsing or merge expansion fails, or [`Error::Json`] if a YAML
+/// value (such as a non-scalar mapping key) cannot be serialized as JSON.
 ///
 /// # Examples
 ///
 /// ```
-/// use rust_project_template::greet;
+/// use y2j::yaml_to_json;
 ///
-/// assert_eq!(greet("Rust"), Ok(String::from("Hello, Rust!")));
+/// assert_eq!(yaml_to_json("a: 1\nb: true\n", None)?, r#"{"a":1,"b":true}"#);
+/// assert_eq!(yaml_to_json("a: 1\n", Some(2))?, "{\n  \"a\": 1\n}");
+/// assert_eq!(yaml_to_json("a: 1\n", Some(4))?, "{\n    \"a\": 1\n}");
+/// # Ok::<(), y2j::Error>(())
 /// ```
-pub fn greet(name: &str) -> Result<String> {
-    let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return Err(Error::EmptyInput);
+pub fn yaml_to_json(yaml: &str, indent: Option<usize>) -> Result<String> {
+    let mut docs = Vec::new();
+    for document in yaml_serde::Deserializer::from_str(yaml) {
+        let mut value = yaml_serde::Value::deserialize(document)?;
+        value.apply_merge()?;
+        docs.push(value);
     }
 
-    Ok(format!("Hello, {trimmed}!"))
+    let value = match docs.len() {
+        0 => yaml_serde::Value::Null,
+        1 => docs.pop().unwrap_or(yaml_serde::Value::Null),
+        _ => yaml_serde::Value::Sequence(docs),
+    };
+
+    if let Some(spaces) = indent {
+        let indent_bytes = vec![b' '; spaces];
+        let mut buf = Vec::new();
+        let formatter = PrettyFormatter::with_indent(&indent_bytes);
+        let mut serializer = serde_json::Serializer::with_formatter(&mut buf, formatter);
+        value.serialize(&mut serializer)?;
+        String::from_utf8(buf)
+            .map_err(|err| Error::Io(io::Error::new(io::ErrorKind::InvalidData, err)))
+    } else {
+        Ok(serde_json::to_string(&value)?)
+    }
+}
+
+/// Converts a JSON string into a YAML string, preserving object key order.
+///
+/// # Errors
+///
+/// Returns [`Error::Json`] if `json` is not valid JSON, or [`Error::Yaml`] if YAML
+/// serialization fails.
+///
+/// # Examples
+///
+/// ```
+/// use y2j::json_to_yaml;
+///
+/// assert_eq!(json_to_yaml(r#"{"a":1,"b":true}"#)?, "a: 1\nb: true\n");
+/// # Ok::<(), y2j::Error>(())
+/// ```
+pub fn json_to_yaml(json: &str) -> Result<String> {
+    let value: yaml_serde::Value = serde_json::from_str(json)?;
+    Ok(yaml_serde::to_string(&value)?)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, greet};
+    use super::{Error, json_to_yaml, yaml_to_json};
 
     #[test]
-    fn greet_formats_valid_name() {
-        assert_eq!(greet("world"), Ok(String::from("Hello, world!")));
+    fn converts_empty_and_comments_to_null() {
+        assert_eq!(yaml_to_json("", None).unwrap(), "null");
+        assert_eq!(yaml_to_json("  \n# comment\n", None).unwrap(), "null");
     }
 
     #[test]
-    fn greet_trims_surrounding_whitespace() {
-        assert_eq!(greet("  Rust  "), Ok(String::from("Hello, Rust!")));
+    fn preserves_key_order_and_applies_custom_indent() {
+        let yaml = "z: 1\na: 2\nm:\n  - true\n  - null\n  - hello\n";
+        assert_eq!(
+            yaml_to_json(yaml, None).unwrap(),
+            r#"{"z":1,"a":2,"m":[true,null,"hello"]}"#
+        );
+        assert_eq!(
+            yaml_to_json(yaml, Some(2)).unwrap(),
+            "{\n  \"z\": 1,\n  \"a\": 2,\n  \"m\": [\n    true,\n    null,\n    \"hello\"\n  ]\n}"
+        );
+        assert_eq!(
+            yaml_to_json("a:\n  b: 1\n", Some(4)).unwrap(),
+            "{\n    \"a\": {\n        \"b\": 1\n    }\n}"
+        );
+        assert_eq!(yaml_to_json("a: 1\n", Some(0)).unwrap(), "{\n\"a\": 1\n}");
     }
 
     #[test]
-    fn greet_rejects_blank_input() {
-        assert_eq!(greet("   "), Err(Error::EmptyInput));
-        assert_eq!(greet(""), Err(Error::EmptyInput));
+    fn handles_anchors_aliases_and_merge_keys() {
+        let yaml = "\
+defaults: &defaults
+  adapter: postgres
+  host: localhost
+
+development:
+  <<: *defaults
+  database: dev_db
+";
+        let json = yaml_to_json(yaml, None).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed["development"]["adapter"], "postgres");
+        assert_eq!(parsed["development"]["host"], "localhost");
+        assert_eq!(parsed["development"]["database"], "dev_db");
+    }
+
+    #[test]
+    fn converts_multi_document_yaml_to_json_array() {
+        let yaml = "---\na: 1\n---\nb: 2\n";
+        assert_eq!(yaml_to_json(yaml, None).unwrap(), r#"[{"a":1},{"b":2}]"#);
+    }
+
+    #[test]
+    fn rejects_invalid_yaml_and_complex_keys() {
+        assert!(matches!(
+            yaml_to_json("a: [1, 2\n", None),
+            Err(Error::Yaml(_))
+        ));
+        assert!(matches!(
+            yaml_to_json("? [1, 2]\n: value\n", None),
+            Err(Error::Json(_))
+        ));
+    }
+
+    #[test]
+    fn converts_json_to_yaml_preserving_key_order() {
+        let json = r#"{"z":1,"a":[true,null,"hi"]}"#;
+        let yaml = json_to_yaml(json).unwrap();
+        assert_eq!(yaml, "z: 1\na:\n- true\n- null\n- hi\n");
+        assert_eq!(yaml_to_json(&yaml, None).unwrap(), json);
+    }
+
+    #[test]
+    fn rejects_invalid_json() {
+        assert!(matches!(json_to_yaml("{bad"), Err(Error::Json(_))));
+        assert!(matches!(json_to_yaml(""), Err(Error::Json(_))));
     }
 }

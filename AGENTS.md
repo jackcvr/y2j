@@ -2,17 +2,10 @@
 
 Instructions for AI coding agents working in this repository.
 
-<!--
-TEMPLATE NOTE: When creating a new project from this template:
-1. Update "Project Overview", "Repository Layout", and "Project-Specific Notes" below.
-2. Adjust commands if you convert this repository into a Cargo workspace or library-only crate.
-3. Remove this template note once customized.
--->
-
 ## Project Overview
 
-- **Crate:** `rust-project-template` (Rust 2024 edition, MSRV 1.85)
-- **Purpose:** Starter template for idiomatic Rust applications and libraries.
+- **Crate:** `y2j` (Rust 2024 edition, MSRV 1.85)
+- **Purpose:** Simple YAML-to-JSON converter providing the `y2j` CLI executable and Rust library API.
 - **Structure:** Library-first crate (`src/lib.rs`) paired with a thin binary entrypoint (`src/main.rs`).
 
 ## Commands
@@ -32,6 +25,9 @@ pre-commit run cargo-test --all-files
 
 # Run doc tests (not included in cargo test --all-targets)
 docker compose run --rm -T test cargo test --doc
+
+# Build release binary (target/release/y2j)
+docker compose run --rm -T test cargo build --release
 
 # One-time setup to install git pre-commit hooks locally
 pre-commit install
@@ -59,21 +55,22 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 
 ## Repository Layout
 
-- `Cargo.toml` — Crate metadata, dependencies, and workspace/crate `[lints]` configuration.
+- `Cargo.toml` — Crate metadata, dependencies, and `[lints]` configuration.
 - `rustfmt.toml` / `clippy.toml` — Formatter and linter configuration.
 - `.pre-commit-config.yaml` — Pre-commit hooks (file hygiene and Dockerized `cargo fmt`, `clippy`, `test`, and `doc` checks).
-- `Dockerfile` / `compose.yml` — Containerized `test` (toolchain + checks) and `app` (release runtime) environments.
-- `src/lib.rs` — Public library API and core logic (keep business logic here).
+- `Dockerfile` / `compose.yml` — Containerized `test` (toolchain + checks) and `app` (release runtime with `y2j`) environments.
+- `src/lib.rs` — Public library API (`yaml_to_json`, `json_to_yaml`).
+- `src/cli.rs` — CLI argument parser and stream/file runner.
 - `src/error.rs` — Crate error types and `Result<T>` alias.
-- `src/main.rs` — Thin binary entrypoint (argument parsing, I/O, exit codes only).
-- `tests/` — Integration tests exercising the public API as an external consumer.
+- `src/main.rs` — Thin binary entrypoint.
+- `tests/` — Integration tests exercising the library and CLI binary.
 - `.github/workflows/ci.yml` — Continuous integration checks.
 
 ## Architecture Guidelines
 
 - **Library-first design:** Put reusable logic in `src/lib.rs` and submodules rather than `src/main.rs`. Keep `src/main.rs` focused on CLI/runtime wiring and exit codes.
 - **Clear module boundaries:** Prefer small, cohesive modules with minimal public surface area (`pub(crate)` by default unless part of the external API).
-- **Error handling:** Return typed `Result` values using `crate::Error` (or `thiserror` for structured library errors / `anyhow` at binary boundaries if added). Never swallow errors silently.
+- **Error handling:** Return typed `Result` values using `crate::Error`. Never swallow errors silently.
 
 ## Rust Coding Standards
 
@@ -87,7 +84,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 ## Testing Guidelines
 
 - **Unit tests:** Colocate in `#[cfg(test)] mod tests` inside the module under test to cover edge cases and internal invariants.
-- **Integration tests:** Place in `tests/` to verify end-to-end public API behavior.
+- **Integration tests:** Place in `tests/` to verify end-to-end Rust API and CLI binary execution.
 - **Doc tests:** Include runnable examples in doc comments for key public functions.
 - **Every change needs coverage:** Add or update tests whenever adding features or fixing bugs (include a regression test for bug fixes).
 
@@ -95,7 +92,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 
 - Prefer the Rust standard library when it cleanly solves the problem.
 - Before adding a crate, verify active maintenance, minimal transitive bloat, and license compatibility.
-- **Lockfile policy:** Commit `Cargo.lock` for binary/application projects (required by `cargo fetch --locked` in `Dockerfile`); ignore `Cargo.lock` for pure library crates (toggle in `.gitignore` and adjust `Dockerfile` accordingly).
+- **Lockfile policy:** Commit `Cargo.lock` (required by `cargo fetch --locked` in `Dockerfile`).
 
 ## Agent Workflow & Definition of Done
 
@@ -111,12 +108,5 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 
 ## Project-Specific Notes
 
-<!--
-Add domain-specific details for downstream projects here:
-- Key architectural invariants and data flow
-- Required environment variables, fixtures, or local services
-- Performance constraints or compatibility targets (e.g., MSRV, `no_std`, WASM)
-- Known gotchas or areas requiring extra care
--->
-
-- None yet (customize this section after initializing a new project from this template).
+- **CLI flags:** The binary supports `-i <N>`, `--indent <N>` (and `--ident <N>` alias) to pretty-print JSON with `N` spaces per indentation level, `-r` / `--reverse` to convert JSON to YAML, plus `-` for explicit stdin/stdout.
+- **YAML-to-JSON invariants:** Key order is preserved via `yaml_serde::Value` serialization; merge keys (`<<`) are expanded; multi-document YAML streams become JSON arrays.

@@ -1,37 +1,66 @@
-# rust-project-template
+# y2j
 
-A modern Rust project template with strict linting, testing structure, CI workflow, and an [`AGENTS.md`](./AGENTS.md) tailored for AI coding agents.
+A simple YAML-to-JSON (and JSON-to-YAML) converter CLI and Rust library.
 
-## What's Included
+## Features
 
-- **Rust 2024 edition** (`Cargo.toml`, MSRV `1.85`)
-- **Library + binary layout** (`src/lib.rs`, `src/error.rs`, `src/main.rs`) and integration tests (`tests/integration_test.rs`)
-- **Strict quality gates** via `[lints]` in `Cargo.toml`, `clippy.toml`, and `rustfmt.toml` (`unsafe_code = "forbid"`, `missing_docs`, `clippy::pedantic`, no `.unwrap()`/`.expect()` in production code)
-- **`AGENTS.md`** with clear conventions, commands, and verification workflow for coding agents
-- **GitHub Actions CI** (`.github/workflows/ci.yml`) running format, clippy, tests, doctests, and rustdoc checks
+- Preserves mapping/object key order in both directions
+- Expands YAML anchors, aliases, and merge keys (`<<`)
+- Converts multi-document YAML streams (`---`) into a JSON array
+- Converts JSON to YAML with `-r` / `--reverse`
+- Reads from a file or `stdin`, writes to a file or `stdout`, with configurable JSON indentation (`-i <N>` / `--indent <N>`)
 
-## Quick Start
+## Building
 
 ```bash
-# Run the binary
-cargo run -- Rust
-
-# Run all quality checks
-cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
-cargo test --all-targets --all-features
-cargo test --doc
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+cargo build --release
 ```
 
-## Using This Template
+Binary output: `target/release/y2j`.
 
-When creating a new project from this template:
+## CLI Usage
 
-1. **Rename the crate** in `Cargo.toml` (`name`, `description`, `license`, `repository`).
-2. **Update crate imports** in `src/main.rs`, `src/lib.rs` (doc examples), and `tests/integration_test.rs` from `rust_project_template` to your new crate name (with underscores).
-3. **Choose binary vs. library-only:**
-   - For a **binary/app**, keep `src/main.rs` and commit `Cargo.lock`.
-   - For a **pure library**, remove `src/main.rs` and uncomment `Cargo.lock` in `.gitignore`.
-4. **Customize `AGENTS.md`** with your project's overview, architecture, domain invariants, and any extra build/test commands.
-5. **Replace this `README.md`** with documentation for your project.
+```text
+y2j [OPTIONS] [INPUT] [OUTPUT]
+```
+
+- **`INPUT`** (optional): Path to input file. Reads from `stdin` if omitted or `-`.
+- **`OUTPUT`** (optional): Path to output file. Writes to `stdout` if omitted or `-`.
+- **`-i`, `--indent <N>`** (alias: `--ident <N>`): Pretty-print JSON using `N` spaces per indentation level (e.g., `-i 2`, `--indent 4`, `--indent=2`).
+- **`-r`, `--reverse`**: Convert JSON to YAML instead of YAML to JSON.
+- **`-h`, `--help`**: Print help message.
+- **`-V`, `--version`**: Print version.
+
+### Examples
+
+```bash
+# YAML -> JSON: stdin -> stdout (compact)
+echo "name: y2j" | y2j
+
+# YAML -> JSON: stdin -> stdout (2-space or 4-space pretty-printed)
+printf "name: y2j\nitems:\n  - 1\n  - 2\n" | y2j -i 2
+printf "name: y2j\nitems:\n  - 1\n  - 2\n" | y2j --indent 4
+
+# YAML -> JSON: file -> file
+y2j -i 2 config.yaml config.json
+
+# JSON -> YAML: stdin -> stdout / file -> file
+echo '{"name":"y2j","items":[1,2]}' | y2j -r
+y2j --reverse config.json config.yaml
+
+# stdin -> file
+echo "ok: true" | y2j - out.json
+```
+
+## Verification
+
+```bash
+# Rebuild Docker test image after Dockerfile or dependency changes
+docker compose build test
+
+# Run all pre-commit hooks (hygiene, fmt, clippy, test, doc)
+pre-commit run --all-files
+
+# Run doc tests
+docker compose run --rm -T test cargo test --doc
+```

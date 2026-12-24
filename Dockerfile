@@ -23,10 +23,10 @@ RUN cargo build --release
 
 FROM debian:stable-slim AS app
 
-RUN useradd --system --no-create-home --shell /usr/sbin/nologin app
+RUN apt-get update \
+    && apt-get install -y \
+      time
 
-COPY --from=builder /app/target/release/rust-project-template /usr/local/bin/rust-project-template
+COPY --from=builder /app/target/release/y2j /usr/local/bin/y2j
 
-USER app
-
-ENTRYPOINT ["/usr/local/bin/rust-project-template"]
+CMD ["/usr/local/bin/y2j"]
