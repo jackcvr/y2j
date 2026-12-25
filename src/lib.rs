@@ -10,19 +10,23 @@ use serde_json::ser::PrettyFormatter;
 
 pub use error::{Error, Result};
 
+/// Maximum supported number of spaces per JSON indentation level.
+pub const MAX_INDENT: usize = 64;
+
 /// Converts a YAML string into a JSON string.
 ///
 /// - Empty or comment-only YAML produces `"null"`.
 /// - Single-document YAML produces the corresponding JSON value.
 /// - Multi-document YAML streams (`---`) produce a JSON array of documents.
 /// - YAML merge keys (`<<`) are expanded and mapping key order is preserved.
-/// - Pass `Some(n)` for `indent` to pretty-print using `n` spaces per indentation level,
-///   or `None` for compact single-line JSON.
+/// - Pass `Some(n)` for `indent` (up to [`MAX_INDENT`]) to pretty-print using `n` spaces per
+///   indentation level, or `None` for compact single-line JSON.
 ///
 /// # Errors
 ///
-/// Returns [`Error::Yaml`] if parsing or merge expansion fails, or [`Error::Json`] if a YAML
-/// value (such as a non-scalar mapping key) cannot be serialized as JSON.
+/// Returns [`Error::InvalidIndent`] if `indent` exceeds [`MAX_INDENT`], [`Error::Yaml`] if
+/// parsing or merge expansion fails, or [`Error::Json`] if a YAML value (such as a non-scalar
+/// mapping key) cannot be serialized as JSON.
 ///
 /// # Examples
 ///
@@ -35,6 +39,15 @@ pub use error::{Error, Result};
 /// # Ok::<(), y2j::Error>(())
 /// ```
 pub fn yaml_to_json(yaml: &str, indent: Option<usize>) -> Result<String> {
+    if let Some(spaces) = indent
+        && spaces > MAX_INDENT
+    {
+        return Err(Error::InvalidIndent {
+            indent: spaces,
+            max: MAX_INDENT,
+        });
+    }
+
     let mut docs = Vec::new();
     for document in yaml_serde::Deserializer::from_str(yaml) {
         let mut value = yaml_serde::Value::deserialize(document)?;
@@ -151,6 +164,25 @@ development:
         let yaml = json_to_yaml(json).unwrap();
         assert_eq!(yaml, "z: 1\na:\n- true\n- null\n- hi\n");
         assert_eq!(yaml_to_json(&yaml, None).unwrap(), json);
+    }
+
+    #[test]
+    fn rejects_excessive_indent() {
+        assert!(matches!(
+            yaml_to_json("a: 1\n", Some(super::MAX_INDENT + 1)),
+            Err(Error::InvalidIndent {
+                indent,
+                max: super::MAX_INDENT
+            }) if indent == super::MAX_INDENT + 1
+        ));
+        assert!(matches!(
+            yaml_to_json("a: 1\n", Some(usize::MAX)),
+            Err(Error::InvalidIndent {
+                indent: usize::MAX,
+                max: super::MAX_INDENT
+            })
+        ));
+        assert!(yaml_to_json("a: 1\n", Some(super::MAX_INDENT)).is_ok());
     }
 
     #[test]

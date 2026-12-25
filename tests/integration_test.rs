@@ -222,6 +222,7 @@ fn cli_help_version_and_error_exit_codes() {
         vec!["--bogus"],
         vec!["-i"],
         vec!["--indent", "abc"],
+        vec!["-i", "65"],
         vec!["-r", "-i", "2"],
         vec!["a.yaml", "b.json", "c.json"],
         vec!["/nonexistent/does-not-exist.yaml"],

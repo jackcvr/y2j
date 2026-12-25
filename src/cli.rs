@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use lexopt::prelude::{Long, Short, Value, ValueExt as _};
 
 use crate::error::{Error, Result};
-use crate::{json_to_yaml, yaml_to_json};
+use crate::{MAX_INDENT, json_to_yaml, yaml_to_json};
 
 /// Usage text printed for `-h` / `--help`.
 pub const USAGE: &str = "\
@@ -76,11 +76,16 @@ where
     while let Some(arg) = parser.next().map_err(|err| Error::Cli(err.to_string()))? {
         match arg {
             Short('i') | Long("indent" | "ident") => {
-                let spaces: u16 = parser
+                let spaces: usize = parser
                     .value()
                     .and_then(|val| val.parse())
                     .map_err(|err| Error::Cli(err.to_string()))?;
-                indent = Some(usize::from(spaces));
+                if spaces > MAX_INDENT {
+                    return Err(Error::Cli(format!(
+                        "indent width {spaces} exceeds maximum allowed ({MAX_INDENT})"
+                    )));
+                }
+                indent = Some(spaces);
             }
             Short('r') | Long("reverse") => {
                 reverse = true;
@@ -253,6 +258,7 @@ mod tests {
         assert!(matches!(parse_args(["--indent"]), Err(Error::Cli(_))));
         assert!(matches!(parse_args(["-i", "abc"]), Err(Error::Cli(_))));
         assert!(matches!(parse_args(["-i", "-2"]), Err(Error::Cli(_))));
+        assert!(matches!(parse_args(["-i", "65"]), Err(Error::Cli(_))));
         assert!(matches!(parse_args(["--indent="]), Err(Error::Cli(_))));
         assert!(matches!(parse_args(["-r", "-i", "2"]), Err(Error::Cli(_))));
         assert!(matches!(parse_args(["--unknown"]), Err(Error::Cli(_))));

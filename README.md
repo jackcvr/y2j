@@ -13,10 +13,14 @@ A simple YAML-to-JSON (and JSON-to-YAML) converter CLI and Rust library.
 ## Building
 
 ```bash
+# With a local Rust toolchain
 cargo build --release
+
+# Or via Docker Compose (runs test checks, then builds debug and release binaries)
+docker compose run --rm build
 ```
 
-Binary output: `target/release/y2j`.
+Binary output: `target/release/y2j` (and `target/debug/y2j` when built via Docker Compose).
 
 ## CLI Usage
 
@@ -26,7 +30,7 @@ y2j [OPTIONS] [INPUT] [OUTPUT]
 
 - **`INPUT`** (optional): Path to input file. Reads from `stdin` if omitted or `-`.
 - **`OUTPUT`** (optional): Path to output file. Writes to `stdout` if omitted or `-`.
-- **`-i`, `--indent <N>`** (alias: `--ident <N>`): Pretty-print JSON using `N` spaces per indentation level (e.g., `-i 2`, `--indent 4`, `--indent=2`).
+- **`-i`, `--indent <N>`** (alias: `--ident <N>`): Pretty-print JSON using `N` spaces per indentation level, up to 64 (e.g., `-i 2`, `--indent 4`, `--indent=2`).
 - **`-r`, `--reverse`**: Convert JSON to YAML instead of YAML to JSON.
 - **`-h`, `--help`**: Print help message.
 - **`-V`, `--version`**: Print version.
@@ -55,14 +59,17 @@ echo "ok: true" | y2j - out.json
 ## Verification
 
 ```bash
-# Rebuild Docker test image after Dockerfile or dependency changes
-docker compose build test
-
-# Run all pre-commit hooks (hygiene, fmt, clippy, test, doc)
+# Run host file-hygiene pre-commit hooks
 pre-commit run --all-files
 
-# Run doc tests
-docker compose run --rm -T test cargo test --doc
+# Rebuild Docker images after Dockerfile changes
+docker compose build
+
+# Run all Rust checks (fmt, clippy, unit/integration tests, doc tests, rustdoc)
+docker compose run --rm -T test
+
+# Run the full test -> build -> app pipeline
+docker compose up
 ```
 
 ## License

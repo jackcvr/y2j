@@ -10,24 +10,23 @@ Instructions for AI coding agents working in this repository.
 
 ## Commands
 
-Prefer `pre-commit` as the primary verification entrypoint from the repository root. The Rust hooks in `.pre-commit-config.yaml` run inside the Docker Compose `test` service (`Dockerfile` target `test`), which mounts the repository into `/app` with a cached `target` volume. Rebuild the `test` image after changing `Dockerfile` or dependencies in `Cargo.toml`/`Cargo.lock`:
+Use `pre-commit` on the host for file-hygiene checks (`.pre-commit-config.yaml`) and the Docker Compose `test` service (`Dockerfile` target `tester`) for Rust checks. The `test` and `build` services bind-mount the repository into `/app` and persist Cargo's crate cache in `target/.cargo` (`CARGO_HOME=/app/target/.cargo`). Rebuild images after changing `Dockerfile`:
 
 ```bash
-# Rebuild the test image after Dockerfile or dependency changes
-docker compose build test
+# Rebuild Docker images after Dockerfile changes
+docker compose build
 
-# Run all pre-commit hooks (file hygiene + cargo fmt, clippy, test, doc)
+# Run host file-hygiene pre-commit hooks
 pre-commit run --all-files
 
-# Run a single pre-commit hook while iterating
-pre-commit run cargo-clippy --all-files
-pre-commit run cargo-test --all-files
+# Run all Rust checks (fmt, clippy, unit/integration tests, doc tests, rustdoc)
+docker compose run --rm -T test
 
-# Run doc tests (not included in cargo test --all-targets)
-docker compose run --rm -T test cargo test --doc
+# Build debug and release binaries (target/debug/y2j, target/release/y2j; runs test first)
+docker compose run --rm -T build
 
-# Build release binary (target/release/y2j)
-docker compose run --rm -T test cargo build --release
+# Run the full test -> build -> app pipeline
+docker compose up
 
 # One-time setup to install git pre-commit hooks locally
 pre-commit install
@@ -42,7 +41,7 @@ cargo check --all-targets --all-features
 # Run the binary
 cargo run -- [ARGS]
 
-# Auto-format code (the pre-commit hook runs --check only)
+# Auto-format code (the test service runs --check only)
 cargo fmt --all
 
 # Individual CI-equivalent checks
@@ -57,13 +56,14 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 
 - `Cargo.toml` — Crate metadata, dependencies, and `[lints]` configuration.
 - `rustfmt.toml` / `clippy.toml` — Formatter and linter configuration.
-- `.pre-commit-config.yaml` — Pre-commit hooks (file hygiene and Dockerized `cargo fmt`, `clippy`, `test`, and `doc` checks).
-- `Dockerfile` / `compose.yml` — Containerized `test` (toolchain + checks) and `app` (release runtime with `y2j`) environments.
-- `src/lib.rs` — Public library API (`yaml_to_json`, `json_to_yaml`).
+- `.pre-commit-config.yaml` — Host pre-commit file-hygiene hooks.
+- `Dockerfile` / `compose.yml` — Containerized `test` (`tester` target: Rust checks), `build` (`builder` target: debug and release builds), and `app` (`runner` target: timed runtime using `/app/target/release` on `PATH`) services.
+- `src/lib.rs` — Public library API (`yaml_to_json`, `json_to_yaml`, `MAX_INDENT`).
 - `src/cli.rs` — CLI argument parser and stream/file runner.
 - `src/error.rs` — Crate error types and `Result<T>` alias.
 - `src/main.rs` — Thin binary entrypoint.
 - `tests/` — Integration tests exercising the library and CLI binary.
+- `examples/` — Sample input files used with the `app` Compose service.
 - `.github/workflows/ci.yml` — Continuous integration checks.
 
 ## Architecture Guidelines
@@ -92,21 +92,20 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 
 - Prefer the Rust standard library when it cleanly solves the problem.
 - Before adding a crate, verify active maintenance, minimal transitive bloat, and license compatibility.
-- **Lockfile policy:** Commit `Cargo.lock` (required by `cargo fetch --locked` in `Dockerfile`).
+- **Lockfile policy:** Commit `Cargo.lock` for reproducible binary builds.
 
 ## Agent Workflow & Definition of Done
 
 1. **Read before editing:** Inspect existing modules, error types, and tests before modifying code.
 2. **Keep changes scoped:** Make minimal, focused edits that directly address the task; avoid unrelated refactors.
 3. **Preserve quality gates:** Never disable tests, lower lint levels, remove documentation, or bypass/weaken `pre-commit` hooks (e.g., never use `--no-verify`) to make checks pass.
-4. **Verify with `pre-commit` before finishing:**
-   - Rebuild the `test` container if `Dockerfile` or dependencies in `Cargo.toml`/`Cargo.lock` changed (`docker compose build test`), then run `pre-commit run --all-files`.
-   - If any hook auto-fixes files (such as trailing whitespace or line endings), review the changes and re-run `pre-commit run --all-files` until all hooks pass cleanly.
-   - Run doc tests (`docker compose run --rm -T test cargo test --doc` or `cargo test --doc`) since `cargo test --all-targets` does not run doc tests.
-   - Keep `.pre-commit-config.yaml` aligned with `.github/workflows/ci.yml` when adding new checks or config files.
+4. **Verify before finishing:**
+   - Run host file-hygiene hooks with `pre-commit run --all-files`. If any hook auto-fixes files (such as trailing whitespace or line endings), review the changes and re-run until all hooks pass cleanly.
+   - Rebuild Docker images if `Dockerfile` changed (`docker compose build`), then run all Rust checks with `docker compose run --rm -T test` (which runs `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-targets --all-features`, `cargo test --doc`, and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features`). When using a local Rust toolchain instead of Docker, run all five commands directly.
+   - Keep the `tester` stage in `Dockerfile` aligned with `.github/workflows/ci.yml` when adding new Rust checks.
    - If `pre-commit`, `docker`, or `cargo` cannot be run in the current environment, state that clearly.
 
 ## Project-Specific Notes
 
-- **CLI flags:** The binary supports `-i <N>`, `--indent <N>` (and `--ident <N>` alias) to pretty-print JSON with `N` spaces per indentation level, `-r` / `--reverse` to convert JSON to YAML, plus `-` for explicit stdin/stdout.
+- **CLI flags:** The binary supports `-i <N>`, `--indent <N>` (and `--ident <N>` alias) to pretty-print JSON with `N` spaces per indentation level (up to `MAX_INDENT`, 64), `-r` / `--reverse` to convert JSON to YAML, plus `-` for explicit stdin/stdout.
 - **YAML-to-JSON invariants:** Key order is preserved via `yaml_serde::Value` serialization; merge keys (`<<`) are expanded; multi-document YAML streams become JSON arrays.

@@ -1,10 +1,25 @@
+x-volumes: &VOLUMES
+  - .:/app
+
 services:
   test:
     build:
-      target: test
-    volumes:
-      - .:/app
+      target: tester
+    volumes: *VOLUMES
+
+  build:
+    build:
+      target: builder
+    volumes: *VOLUMES
+    depends_on:
+      test:
+        condition: service_completed_successfully
 
   app:
     build:
-      target: app
+      target: runner
+    depends_on:
+      build:
+        condition: service_completed_successfully
+    volumes: *VOLUMES
+    command: ["y2j", "examples/test.yaml"]

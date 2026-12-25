@@ -2,31 +2,37 @@ FROM rust:latest AS base
 
 WORKDIR /app
 
-FROM base AS test
+ENV CARGO_HOME=/app/target/.cargo
+
+
+FROM base AS tester
+
+ENV RUSTDOCFLAGS="-D warnings"
 
 RUN rustup component add rustfmt clippy
 
-COPY Cargo.toml Cargo.lock* ./
-COPY rustfmt.toml clippy.toml ./
-COPY src ./src
-COPY tests ./tests
-RUN if [ -f Cargo.lock ]; then cargo fetch --locked; else cargo fetch; fi
+CMD ["sh", "-c", "\
+    cargo fmt --all -- --check \
+    && cargo clippy --all-targets --all-features -- -D warnings \
+    && cargo test --all-targets --all-features \
+    && cargo test --doc \
+    && cargo doc --no-deps --all-features \
+"]
 
-CMD ["cargo", "test", "--all-features"]
 
 FROM base AS builder
 
-COPY Cargo.toml Cargo.lock* ./
-COPY src ./src
+CMD ["sh", "-c", "cargo build && cargo build --release"]
 
-RUN cargo build --release
 
-FROM debian:stable-slim AS app
+FROM debian:stable-slim AS runner
+
+WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y \
-      time
+    && apt-get install -y --no-install-recommends time \
+    && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /app/target/release/y2j /usr/local/bin/y2j
+ENV PATH="/app/target/release:${PATH}"
 
-CMD ["/usr/local/bin/y2j"]
+ENTRYPOINT ["sh", "-c", "exec /usr/bin/time -v $@", "--"]

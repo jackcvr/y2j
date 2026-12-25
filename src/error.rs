@@ -18,6 +18,13 @@ pub enum Error {
     Io(io::Error),
     /// Command-line argument parsing failed.
     Cli(String),
+    /// Requested indentation width exceeded [`crate::MAX_INDENT`].
+    InvalidIndent {
+        /// Requested number of spaces per indentation level.
+        indent: usize,
+        /// Maximum supported indentation width.
+        max: usize,
+    },
 }
 
 impl fmt::Display for Error {
@@ -27,6 +34,9 @@ impl fmt::Display for Error {
             Self::Json(err) => write!(f, "JSON error: {err}"),
             Self::Io(err) => write!(f, "I/O error: {err}"),
             Self::Cli(msg) => write!(f, "invalid arguments: {msg}"),
+            Self::InvalidIndent { indent, max } => {
+                write!(f, "indent width {indent} exceeds maximum allowed ({max})")
+            }
         }
     }
 }
@@ -37,7 +47,7 @@ impl std::error::Error for Error {
             Self::Yaml(err) => Some(err),
             Self::Json(err) => Some(err),
             Self::Io(err) => Some(err),
-            Self::Cli(_) => None,
+            Self::Cli(_) | Self::InvalidIndent { .. } => None,
         }
     }
 }
