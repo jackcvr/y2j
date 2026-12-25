@@ -22,6 +22,24 @@ docker compose run --rm build
 
 Binary output: `target/release/y2j` (and `target/debug/y2j` when built via Docker Compose).
 
+## Debian Package
+
+Build a `.deb` package (`target/debian/y2j_<version>-1_<arch>.deb`) containing the `y2j` binary, man page (`y2j(1)`), README, and license:
+
+```bash
+# With a local Rust toolchain and cargo-deb (cargo install cargo-deb)
+cargo deb
+
+# Or via Docker Compose (runs test -> build -> deb)
+docker compose run --rm deb
+```
+
+Install the generated package on Debian/Ubuntu:
+
+```bash
+sudo apt install ./target/debian/y2j_*.deb
+```
+
 ## CLI Usage
 
 ```text

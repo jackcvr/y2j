@@ -3,9 +3,31 @@ name = "y2j"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
+authors = ["Andrii Kuzmin <jack.cvr@gmail.com>"]
 description = "YAML to JSON converter CLI and library"
 license = "MIT"
 readme = "README.md"
+repository = "https://github.com/jackcvr/y2j"
+
+[package.metadata.deb]
+maintainer = "Andrii Kuzmin <jack.cvr@gmail.com>"
+copyright = "2026, Andrii Kuzmin <jack.cvr@gmail.com>"
+license-file = ["LICENSE", "0"]
+extended-description = """\
+A simple YAML-to-JSON (and JSON-to-YAML) command-line converter.
+.
+Features include preserving mapping and object key order in both directions,
+expanding YAML anchors, aliases, and merge keys, converting multi-document
+YAML streams into JSON arrays, configurable JSON indentation, and reverse
+JSON-to-YAML conversion."""
+depends = "$auto"
+section = "utils"
+priority = "optional"
+assets = [
+    ["target/release/y2j", "usr/bin/", "755"],
+    ["README.md", "usr/share/doc/y2j/README.md", "644"],
+    ["docs/y2j.1", "usr/share/man/man1/y2j.1", "644"],
+]
 
 [dependencies]
 lexopt = "0.3"

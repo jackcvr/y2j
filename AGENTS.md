@@ -25,7 +25,10 @@ docker compose run --rm -T test
 # Build debug and release binaries (target/debug/y2j, target/release/y2j; runs test first)
 docker compose run --rm -T build
 
-# Run the full test -> build -> app pipeline
+# Build Debian package (target/debian/y2j_<version>-1_<arch>.deb; runs test and build first)
+docker compose run --rm -T deb
+
+# Run the full test -> build -> app / deb pipeline
 docker compose up
 
 # One-time setup to install git pre-commit hooks locally
@@ -57,7 +60,8 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 - `Cargo.toml` — Crate metadata, dependencies, and `[lints]` configuration.
 - `rustfmt.toml` / `clippy.toml` — Formatter and linter configuration.
 - `.pre-commit-config.yaml` — Host pre-commit file-hygiene hooks.
-- `Dockerfile` / `compose.yml` — Containerized `test` (`tester` target: Rust checks), `build` (`builder` target: debug and release builds), and `app` (`runner` target: timed runtime using `/app/target/release` on `PATH`) services.
+- `Dockerfile` / `compose.yml` — Containerized `test` (`tester` target: Rust checks), `build` (`builder` target: debug and release builds), `deb` (`packager` target: Debian `.deb` package via `cargo-deb`), and `app` (`runner` target: timed runtime using `/app/target/release` on `PATH`) services.
+- `docs/y2j.1` — Man page (`y2j(1)`) installed by the Debian package.
 - `src/lib.rs` — Public library API (`yaml_to_json`, `json_to_yaml`, `MAX_INDENT`).
 - `src/cli.rs` — CLI argument parser and stream/file runner.
 - `src/error.rs` — Crate error types and `Result<T>` alias.

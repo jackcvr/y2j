@@ -25,6 +25,14 @@ FROM base AS builder
 CMD ["sh", "-c", "cargo build && cargo build --release"]
 
 
+FROM base AS packager
+
+RUN CARGO_HOME=/tmp/cargo cargo install --locked --root /usr/local cargo-deb --version 3.8.0 \
+    && rm -rf /tmp/cargo
+
+CMD ["cargo", "deb"]
+
+
 FROM debian:stable-slim AS runner
 
 WORKDIR /app

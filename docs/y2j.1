@@ -1,0 +1,86 @@
+.TH Y2J 1 "December 2026" "y2j 0.1.0" "User Commands"
+.SH NAME
+y2j \- convert between YAML and JSON
+.SH SYNOPSIS
+.B y2j
+[\fIOPTIONS\fR] [\fIINPUT\fR] [\fIOUTPUT\fR]
+.SH DESCRIPTION
+.B y2j
+is a command-line utility that converts YAML documents to JSON and, with
+.BR \-r / \-\-reverse ,
+converts JSON back to YAML.
+.PP
+Key features include preserving mapping and object key order in both
+directions, expanding YAML anchors, aliases, and merge keys
+.RB ( << ),
+and converting multi-document YAML streams separated by
+.B \-\-\-
+into a JSON array.
+.SH ARGUMENTS
+.TP
+.I INPUT
+Path to the input file. Reads from standard input if omitted or set to
+.BR \- .
+.TP
+.I OUTPUT
+Path to the output file. Writes to standard output if omitted or set to
+.BR \- .
+.SH OPTIONS
+.TP
+.BR \-i ", " \-\-indent " " \fIN\fR
+Pretty-print JSON output using
+.I N
+spaces per indentation level (up to 64). Also accepts the alias
+.BR \-\-ident .
+Cannot be combined with
+.BR \-r / \-\-reverse .
+.TP
+.BR \-r ", " \-\-reverse
+Convert JSON input to YAML instead of YAML to JSON.
+.TP
+.BR \-h ", " \-\-help
+Print help information and exit.
+.TP
+.BR \-V ", " \-\-version
+Print version information and exit.
+.SH EXAMPLES
+Convert YAML from standard input to compact JSON on standard output:
+.PP
+.RS
+.nf
+echo "name: y2j" | y2j
+.fi
+.RE
+.PP
+Pretty-print JSON with 2-space indentation from a file to a file:
+.PP
+.RS
+.nf
+y2j \-i 2 config.yaml config.json
+.fi
+.RE
+.PP
+Convert JSON to YAML:
+.PP
+.RS
+.nf
+y2j \-\-reverse config.json config.yaml
+.fi
+.RE
+.PP
+Read from standard input and write to a file:
+.PP
+.RS
+.nf
+echo "ok: true" | y2j \- out.json
+.fi
+.RE
+.SH EXIT STATUS
+Returns
+.B 0
+on success, or a non-zero exit status if argument parsing, I/O, or conversion
+fails.
+.SH AUTHOR
+Andrii Kuzmin <jack.cvr@gmail.com>
+.SH LICENSE
+MIT License.
