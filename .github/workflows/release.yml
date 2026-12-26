@@ -1,0 +1,165 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTDOCFLAGS: -D warnings
+
+jobs:
+  verify:
+    name: Verify Tag & Quality Gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify tag matches Cargo.toml version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          CARGO_VERSION="$(awk -F '"' '/^version = / { print $2; exit }' Cargo.toml)"
+          if [ "$TAG_VERSION" != "$CARGO_VERSION" ]; then
+            echo "Tag version ($TAG_VERSION) does not match Cargo.toml version ($CARGO_VERSION)" >&2
+            exit 1
+          fi
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: Run tests
+        run: cargo test --all-targets --all-features
+
+      - name: Run doc tests
+        run: cargo test --doc
+
+      - name: Check documentation
+        run: cargo doc --no-deps --all-features
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            deb: true
+            smoke_test: true
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            deb: true
+            smoke_test: true
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            deb: false
+            smoke_test: true
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            deb: false
+            smoke_test: true
+            rustflags: "-C linker=rust-lld -C link-self-contained=yes"
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            deb: false
+            smoke_test: true
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            deb: false
+            smoke_test: false
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build release binary
+        env:
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+          RUSTFLAGS: ${{ matrix.rustflags }}
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Smoke test binary
+        if: matrix.smoke_test
+        run: |
+          BIN="target/${{ matrix.target }}/release/y2j"
+          "$BIN" --version
+          OUT="$(printf 'name: y2j\n' | "$BIN")"
+          test "$OUT" = '{"name":"y2j"}'
+
+      - name: Package binary tarball
+        env:
+          COPYFILE_DISABLE: "1"
+        run: |
+          STAGE="y2j-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          mkdir -p "dist/${STAGE}"
+          cp "target/${{ matrix.target }}/release/y2j" "dist/${STAGE}/"
+          cp README.md LICENSE docs/y2j.1 "dist/${STAGE}/"
+          tar -C dist -czf "dist/${STAGE}.tar.gz" "${STAGE}"
+          rm -rf "dist/${STAGE}"
+
+      - name: Install cargo-deb
+        if: matrix.deb
+        uses: taiki-e/install-action@cargo-deb
+
+      - name: Build Debian package
+        if: matrix.deb
+        run: cargo deb --no-build --no-strip --target ${{ matrix.target }} --output dist/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: |
+          LC_ALL=C sha256sum *.tar.gz *.deb > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/*

@@ -69,6 +69,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 - `tests/` — Integration tests exercising the library and CLI binary.
 - `examples/` — Sample input files used with the `app` Compose service.
 - `.github/workflows/ci.yml` — Continuous integration checks.
+- `.github/workflows/release.yml` — Tag-triggered GitHub Release workflow (Linux/macOS binaries and Debian packages).
 
 ## Architecture Guidelines
 
