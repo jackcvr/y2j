@@ -30,4 +30,11 @@ services:
       build:
         condition: service_completed_successfully
     volumes: *VOLUMES
-    command: ["y2j", "examples/test.yaml"]
+    command: ["y2j", "${YAML_FILE:-examples/large.yaml}"]
+
+  yq:
+    image: mikefarah/yq:latest
+    working_dir: /app
+    volumes: *VOLUMES
+    entrypoint: ["/usr/bin/time", "-v"]
+    command: ["yq", "-o=json", "-I=0", "${YAML_FILE:-examples/large.yaml}"]
