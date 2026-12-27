@@ -9,6 +9,7 @@ permissions:
   contents: read
 
 env:
+  PACKAGE_NAME: y2j
   CARGO_TERM_COLOR: always
   RUSTDOCFLAGS: -D warnings
 
@@ -107,19 +108,19 @@ jobs:
       - name: Smoke test binary
         if: matrix.smoke_test
         run: |
-          BIN="target/${{ matrix.target }}/release/y2j"
+          BIN="target/${{ matrix.target }}/release/${PACKAGE_NAME}"
           "$BIN" --version
-          OUT="$(printf 'name: y2j\n' | "$BIN")"
-          test "$OUT" = '{"name":"y2j"}'
+          OUT="$(printf 'name: %s\n' "${PACKAGE_NAME}" | "$BIN")"
+          test "$OUT" = "{\"name\":\"${PACKAGE_NAME}\"}"
 
       - name: Package binary tarball
         env:
           COPYFILE_DISABLE: "1"
         run: |
-          STAGE="y2j-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          STAGE="${PACKAGE_NAME}-${GITHUB_REF_NAME}-${{ matrix.target }}"
           mkdir -p "dist/${STAGE}"
-          cp "target/${{ matrix.target }}/release/y2j" "dist/${STAGE}/"
-          cp README.md LICENSE docs/y2j.1 "dist/${STAGE}/"
+          cp "target/${{ matrix.target }}/release/${PACKAGE_NAME}" "dist/${STAGE}/"
+          cp README.md LICENSE "docs/${PACKAGE_NAME}.1" "dist/${STAGE}/"
           tar -C dist -czf "dist/${STAGE}.tar.gz" "${STAGE}"
           rm -rf "dist/${STAGE}"
 
