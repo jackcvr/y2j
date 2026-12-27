@@ -30,11 +30,20 @@ services:
       build:
         condition: service_completed_successfully
     volumes: *VOLUMES
-    command: ["y2j", "${YAML_FILE:-examples/large.yaml}"]
+    command: ["y2j", "${YAML_FILE:-samples/large.yaml}"]
+
+  app-musl:
+    build:
+      target: runner
+    depends_on:
+      build:
+        condition: service_completed_successfully
+    volumes: *VOLUMES
+    command: ["/app/target/musl/y2j", "${YAML_FILE:-samples/large.yaml}"]
 
   yq:
     image: mikefarah/yq:latest
     working_dir: /app
     volumes: *VOLUMES
     entrypoint: ["/usr/bin/time", "-v"]
-    command: ["yq", "-o=json", "-I=0", "${YAML_FILE:-examples/large.yaml}"]
+    command: ["yq", "-o=json", "-I=0", "${YAML_FILE:-samples/large.yaml}"]

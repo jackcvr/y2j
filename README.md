@@ -76,25 +76,29 @@ echo "ok: true" | y2j - out.json
 
 ## Memory Benchmark
 
-Peak memory usage (Maximum Resident Set Size via `/usr/bin/time -v`, median of 3 runs on Linux `x86_64`) converting YAML to compact JSON (both tools produce byte-for-byte identical JSON output):
+Peak memory usage (Maximum Resident Set Size via `/usr/bin/time -v`, median of 5 runs on Linux `x86_64`) converting YAML to compact JSON (both tools produce byte-for-byte identical JSON output):
 
-| Input | Tool | Version | Command | Elapsed | Max RSS |
-| --- | --- | --- | --- | ---: | ---: |
-| `examples/test.yaml` (18 B, 3 lines) | `y2j` | `0.1.0` | `y2j examples/test.yaml` | `0.00 s` | ~2.2 MB (2,280 KB) |
-| `examples/test.yaml` (18 B, 3 lines) | `yq` (Go) | `v4.55.1` | `yq -o=json -I=0 examples/test.yaml` | `0.00 s` | ~14.1 MB (14,404 KB) |
-| `examples/large.yaml` (466 KB, 21,009 lines) | `y2j` | `0.1.0` | `y2j examples/large.yaml` | `0.02 s` | ~13.8 MB (14,116 KB) |
-| `examples/large.yaml` (466 KB, 21,009 lines) | `yq` (Go) | `v4.55.1` | `yq -o=json -I=0 examples/large.yaml` | `0.07 s` | ~53.1 MB (54,376 KB) |
+| Input                                       | Tool | Version | Command | Elapsed | Max RSS |
+|---------------------------------------------| --- | --- | --- | ---: | ---: |
+| `samples/small.yaml` (17 B, 3 lines)        | `y2j` (musl static) | `0.1.0` | `/app/target/musl/y2j samples/small.yaml` | `0.00 s` | ~0.6 MB (600 KB) |
+| `samples/small.yaml` (17 B, 3 lines)        | `y2j` (glibc) | `0.1.0` | `y2j samples/small.yaml` | `0.00 s` | ~2.3 MB (2,360 KB) |
+| `samples/small.yaml` (17 B, 3 lines)        | `yq` (Go) | `v4.55.1` | `yq -o=json -I=0 samples/small.yaml` | `0.00 s` | ~16.1 MB (16,496 KB) |
+| `samples/large.yaml` (466 KB, 21,009 lines) | `y2j` (musl static) | `0.1.0` | `/app/target/musl/y2j samples/large.yaml` | `0.03 s` | ~11.9 MB (12,156 KB) |
+| `samples/large.yaml` (466 KB, 21,009 lines) | `y2j` (glibc) | `0.1.0` | `y2j samples/large.yaml` | `0.02 s` | ~14.2 MB (14,532 KB) |
+| `samples/large.yaml` (466 KB, 21,009 lines) | `yq` (Go) | `v4.55.1` | `yq -o=json -I=0 samples/large.yaml` | `0.06 s` | ~52.0 MB (53,228 KB) |
 
-Reproduce using Docker Compose (defaults to `examples/large.yaml`):
+Reproduce using Docker Compose (defaults to `samples/large.yaml`):
 
 ```bash
-# Compare on examples/large.yaml (stdout discarded to show only time -v stats)
+# Compare on samples/large.yaml (stdout discarded to show only time -v stats)
 docker compose run --rm -T app >/dev/null
+docker compose run --rm -T app-musl >/dev/null
 docker compose run --rm -T yq >/dev/null
 
 # Compare on another YAML file
-YAML_FILE=examples/test.yaml docker compose run --rm -T app
-YAML_FILE=examples/test.yaml docker compose run --rm -T yq
+YAML_FILE=samples/small.yaml docker compose run --rm -T app
+YAML_FILE=samples/small.yaml docker compose run --rm -T app-musl
+YAML_FILE=samples/small.yaml docker compose run --rm -T yq
 ```
 
 ## Verification

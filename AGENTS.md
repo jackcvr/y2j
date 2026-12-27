@@ -67,7 +67,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 - `src/error.rs` — Crate error types and `Result<T>` alias.
 - `src/main.rs` — Thin binary entrypoint.
 - `tests/` — Integration tests exercising the library and CLI binary.
-- `examples/` — Sample input files used with the `app` Compose service.
+- `samples/` — Sample input files used with the `app`, `app-musl`, and `yq` Compose services.
 - `.github/workflows/ci.yml` — Continuous integration checks.
 - `.github/workflows/release.yml` — Tag-triggered GitHub Release workflow (Linux/macOS binaries and Debian packages).
 

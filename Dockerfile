@@ -22,7 +22,16 @@ CMD ["sh", "-c", "\
 
 FROM base AS builder
 
-CMD ["sh", "-c", "cargo build && cargo build --release"]
+RUN rustup target add "$(uname -m)-unknown-linux-musl"
+
+CMD ["sh", "-c", "\
+    MUSL_TARGET=\"$(uname -m)-unknown-linux-musl\" \
+    && cargo build \
+    && cargo build --release \
+    && RUSTFLAGS='-C linker=rust-lld -C link-self-contained=yes' cargo build --release --target \"$MUSL_TARGET\" \
+    && mkdir -p target/musl \
+    && cp \"target/$MUSL_TARGET/release/y2j\" target/musl/y2j \
+"]
 
 
 FROM base AS packager
